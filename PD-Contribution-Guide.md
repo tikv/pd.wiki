@@ -1,0 +1,1 @@
+See [CONTRIBUTING.md](https://github.com/pingcap/pd/blob/master/CONTRIBUTING.md).
