@@ -1,4 +1,6 @@
 '''Contents'''
 * [[Home | PD Wiki]]
 * [[PD FAQ | PD FAQ]]
-* [[PD-Contribution-Guide|Contributors' Guide]]
+* [[Contributors' Guide|Contributors' Guide]]
+* [[Implementation Details|Implementation Details]]
+** [[Store Limit|Store Limit]]
