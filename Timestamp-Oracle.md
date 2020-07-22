@@ -1,6 +1,6 @@
 ## Background
 
-The transaction implementation of TiDB is based on Google [Percolator]([https://research.google/pubs/pub36726](https://research.google/pubs/pub36726/)) distributed transaction protocol. In the whole process, we need a timestamp that strictly maintains a linear increase to ensure the Linearizability of the transaction. To achieve this in a distributed system, there are three mainstream ways in the industry:
+The transaction implementation of TiDB is based on Google [Percolator](https://research.google/pubs/pub36726) distributed transaction protocol. In the whole process, we need a timestamp that strictly maintains a linear increase to ensure the Linearizability of the transaction. To achieve this in a distributed system, there are three mainstream ways in the industry:
 
 * True Time
 
@@ -24,7 +24,7 @@ Since PD is responsible for the TSO work of entire cluster,  how to achieve low 
 
 ### Basic Structure
 
-For PD, we need to ensure that it can quickly allocate a large number of TSOs to transactions, and we also need to ensure that the allocated TSOs are always monotonically increasing, that is, once the timestamp `t1` is allocated, there will never be a timestamp` t2` satisfying `t2 <= t1`.
+For PD, we need to ensure that it can quickly allocate a large number of TSOs to transactions, and we also need to ensure that the allocated TSOs are always monotonically increasing, that is, once the timestamp `t1` is allocated, there will never be a timestamp `t2` satisfying `t2 <= t1`.
 
 TSO is an int64 integer consists of two parts: Physical time and Logical time. Physical time is the current Unix system timestamp (in milliseconds), while Logical time is a counter in the range [0, 1 << 18]. In this way, the millisecond physical time granularity can be further refined to a maximum of 262144 TSOs, which is sufficient for most use cases.
 
