@@ -1,6 +1,6 @@
 ## Background
 
-The transaction implementation of TiDB is based on Google [Percolator](https://research.google/pubs/pub36726) distributed transaction protocol. In the whole process, we need a timestamp that strictly maintains a linear increase to ensure the Linearizability of the transaction. To achieve this in a distributed system, there are three mainstream ways in the industry:
+The transaction implementation of TiDB is based on Google [Percolator](https://research.google/pubs/pub36726) distributed transaction protocol. In the whole process, we need a timestamp strictly maintains a linear increase to ensure the **linearizability** of the transaction. To achieve this in a distributed system, there are three mainstream ways in the industry:
 
 * True Time
 
@@ -37,7 +37,7 @@ type atomicObject struct {
 }
 ```
 
-When actually using `atomicObject`, we will always use an `UnsafePointer` points to it as the only way to reach TSO. Compared with passing values directly, the purpose of dealing like this  is to control the behavior we can do to TSO when passing it between the call chains, just in case the TSO returned is changed in a certain point which will break the linearizability constraint.
+When actually using `atomicObject`, we will always use an `UnsafePointer` points to it as the only way to reach TSO. Compared with passing values directly, the purpose of dealing like this  is to control the behaviour we can do to TSO when passing it between the call chains, just in case the TSO returned is changed in a certain point which will break the linearizability constraint.
 
 ### Calibration
 
@@ -179,6 +179,6 @@ if typeutil.SubTimeByWallClock(t.lastSavedTime.Load().(time.Time), next) <= upda
 
 As a result, we fully reviewed the design of TSO from the appointment of a PD leader with the linearizability constraint guarantee. In order to achieve good performance and ensure the transaction efficiency of TiDB, we also introduce some concepts such as time windows to improve the allocation performance.
 
-For more details, See [tso.go](https://github.com/pingcap/pd/blob/master/server/tso/tso.go).
+For more details, please see [tso.go](https://github.com/pingcap/pd/blob/master/server/tso/tso.go).
 
 
