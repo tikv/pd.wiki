@@ -24,7 +24,7 @@ Since PD is responsible for the TSO work of entire cluster,  how to achieve low 
 
 ### Basic Structure
 
-For PD, we need to ensure that it can quickly allocate a large number of TSOs to transactions, and we also need to ensure that the allocated TSOs are always monotonically increasing, that is, once the timestamp `t1` is allocated, there will never be a timestamp `t2` satisfying `t2 <= t1`.
+For PD, we need to ensure that it can quickly allocate a large number of TSOs for transactions, and we also need to ensure the allocated TSOs are always monotonically increasing, which means once a timestamp `t1` is allocated, there will never be a timestamp `t2` satisfying `t2 <= t1`.
 
 TSO is an int64 integer consists of two parts: Physical time and Logical time. Physical time is the current Unix system timestamp (in milliseconds), while Logical time is a counter in the range [0, 1 << 18]. In this way, the millisecond physical time granularity can be further refined to a maximum of 262144 TSOs, which is sufficient for most use cases.
 
@@ -43,7 +43,7 @@ When actually using `atomicObject`, we will always use an `UnsafePointer` points
 
 The TSO allocation of PD is completed by the PD  leader in the cluster. In order to persist the maximum TSO ever allocated in the PD cluster to avoid affecting TiDB transactions due to the failure of the leader, we need to store the physical timestamp of the TSO in etcd. At the same time, in order to increase the speed of responding to RPC requests, we must avoid interacting with etcd too frequently, we just shouldn’t read and write etcd every time there is a TSO update. So what we want to store is not the last time service result, but the range of a timestamp window. Further explanation will be discussed later.
 
-Every time a new PD leader is [elected](https://pingcap.com/blog-cn/placement-driver/#%E9%80%89%E4%B8%BE), a calibration will be conducted, that is, take the last saved physical timestamp from etcd and compare it with the local physical time for correcting.
+Every time a new PD leader is [elected](https://pingcap.com/blog-cn/placement-driver/#%E9%80%89%E4%B8%BE), a calibration will be conducted to take the last saved physical timestamp from etcd and compare it with the local physical time for correcting.
 
 ```go
 // server/tso/tso.go
@@ -143,7 +143,7 @@ The `UpdateTimestamp` function mainly does three things. One is to update the cu
 * The timestamp stored in etcd strictly increases monotonically
 * The physical time must be less than the stored timestamp
 
-Let’s talk about the first thing `UpdateTimestamp` does: update the physical time of TSO in the current memory, while ensuring that the physical time is strictly monotonously increasing. In fact, it is simple and easy to just let the physical time of TSO elapse with the real world. The intuitive way is to update it to the current system in real time. But of course, the current system time does not strictly guarantee the constraints because it may be manually changed, backtrack after the network sync, or the PD leader newly elected has a slower time. To cover these situations, only when the system time is greater than the current (that is, old) TSO physical timestamp will it be updated to ensure constraints.
+Let’s talk about the first thing `UpdateTimestamp` does: update the physical time of TSO in the current memory, while ensuring that the physical time is strictly monotonously increasing. In fact, it is simple and easy to just let the physical time of TSO elapse with the real world. The intuitive way is to update it to the current system in real time. But of course, the current system time does not strictly guarantee the constraints because it may be manually changed, backtrack after the network sync, or the PD leader newly elected has a slower time. To cover these situations, only when the system time is greater than the current (or old) TSO physical timestamp will it be updated to ensure constraints.
 
 ```go
 // Physical time now minus prev.physical
@@ -165,7 +165,7 @@ if prevLogical > maxLogical/2 {
 }
 ```
 
-As for the third, in the previous part, we mentioned that in order to store and directly use the timestamp in memory for TSO allocation without frequent interaction with etcd, PD will write a time window to etcd and update it timely. Notice that the constant `updateTimestampGuard` in the code has a value of one millisecond. When we find that the last value stored in etcd and the current time are close to one millisecond or less, it means that the last window time is about to or has expired. We need to slide the time window to open up a new available time space, that is, add the default 3s time interval and write it into etcd.
+As for the third, in the previous part, we mentioned that in order to store and directly use the timestamp in memory for TSO allocation without frequent interaction with etcd, PD will write a time window to etcd and update it timely. Notice that the constant `updateTimestampGuard` in the code has a value of one millisecond. When we find that the last value stored in etcd and the current time are close to one millisecond or less, it means that the last window time is about to or has expired. We need to slide the time window to open up a new available time space by adding the default 3s time interval and writing it into etcd.
 
 ```go
 // The time window needs to be updated and saved to etcd.
