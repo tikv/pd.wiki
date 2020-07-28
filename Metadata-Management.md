@@ -67,7 +67,7 @@ The epoch can uniquely identify the Region of the current request. Before TiKV p
 Besides, a default 10 minute TTL is set to the Region cache in TiDB. If a request occurs in a Region with TTL expired, the Region cache will be updated directly from PD to prevent cache from being incorrect.
 
 
-#### Using etcd to store metadata
+### Using etcd to store metadata
 
 In order to prevent the loss of metadata of PD after restarting, it is necessary to store the important metadata. PD is embedded with etcd, which itself is a highly available and strongly consistent key-value storage. Therefore, PD stores metadata by writing etcd directly. Each Region has its own unique Region ID, and PD processes the Region metadata as KV pair, and the encoding method of its key is `{clusterID}/r/{regionID}`, and the value is `Region` which defined in [metapb.proto](https://github.com/pingcap/kvproto/blob/95778e818ee167ea84587306eddb8e5fc2cebb9c/proto/metapb.proto#L61). 
 
