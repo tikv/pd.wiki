@@ -62,7 +62,50 @@ func (s *RegionSyncer) RunServer(regionNotifier <-chan *core.RegionInfo, quit ch
 It mainly used to synchronize Regions to the followers if the Region metadata has changed and check if the stream is still alive in a fixed period defined by `syncerKeepAliveInterval`.
 
 Moreover, in order to reduce the stale Region as mentioned above and increase the availability when the leader changed. we introduce a versioning mechanism about metadata Regions, which is used to check if the followers are up to date.
-It uses an `index` to represent the version of the metadata. If a (or batch) Region needs to save an update to the KV engine. we will update the Region and increase the version of metadata. The version is also saved to the KV engine. In memory, we use a history list to record this version change. As mentioned above, once the Region changes, it broadcast the changes to followers. Besides, the follower will keep synchronizing with the leader. If the follower version is not equal to the leader version, the leader will synchronize the Region to followers according to the `index` in the follower's request.
+It uses an `index` to represent the version of the metadata. If a (or batch) Region needs to save an update to the KV engine. we will update the Region and increase the version of metadata. The version is also saved to the KV engine. In memory, we use a history list to record this version change. As mentioned above, once the Region changes, it broadcast the changes to followers. Besides, the follower will keep synchronizing with the leader. 
+
+```
+func (s *RegionSyncer) StartSyncWithLeader(addr string) {
+        ...
+	// Start syncing data.
+	for {
+		...
+		stream, err := s.syncRegion(conn)
+		...
+		for {
+			resp, err := stream.Recv()
+			...
+			regions := resp.GetRegions()
+			regionLeaders := resp.GetRegionLeaders()
+			for i, r := range regions {
+				var (
+					region       *core.RegionInfo
+					regionLeader *metapb.Peer
+				)
+				if len(regionLeaders) > i && regionLeaders[i].Id != 0 {
+					regionLeader = regionLeaders[i]
+				}
+				if hasStats {
+					...
+				} else {
+					region = core.NewRegionInfo(r, regionLeader)
+				}
+				s.server.GetBasicCluster().CheckAndPutRegion(region)
+				err = s.server.GetStorage().SaveRegion(r)
+				if err == nil {
+					s.history.Record(region)
+				}
+			}
+                }
+	}
+       ...
+}
+
+```
+
+
+
+If the follower version is not equal to the leader version, the leader will synchronize the Region to followers according to the `index` in the follower's request.
 
 ```
 func (s *RegionSyncer) syncHistoryRegion(request *pdpb.SyncRegionRequest, stream pdpb.PD_SyncRegionsServer) error {
@@ -93,5 +136,8 @@ func (s *RegionSyncer) syncHistoryRegion(request *pdpb.SyncRegionRequest, stream
 }
 ```
 
+Specifically, if a new PD joins in the cluster, it will do a full synchronization to make sure it has the latest update.
+
+For more details, please see [region_syncer](https://github.com/pingcap/pd/tree/release-4.0/server/region_syncer).
 
 
