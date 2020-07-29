@@ -8,5 +8,6 @@
 ** [[Metadata Management|Metadata Management]]
 ** [[Operator Builder|Operator Builder]]
 ** [[Placement Rules|Placement Rules]]
+** [[Region Storage|Region Storage]]
 ** [[Store Limit|Store Limit]]
 ** [[Timestamp Oracle|Timestamp Oracle]]
