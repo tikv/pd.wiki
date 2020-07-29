@@ -2,7 +2,7 @@
 Before release 3.0, PD saves all metadata in etcd. But for a huge cluster, etcd can not store all Regions' metadata. etcd has a config named `quota-backend-bytes` to limit the MVCC write. The default value of `quota-backend-bytes` is 8GB. And also the performance of BoltDB will decrease when the file grows to the GB level.
 
 ## Objective
-Now, The default approximate size of a Region is 96M (> 2^26) B. In order to support 1P (2^50 B) of logical data, metadata is needed for roughly 2^(50 - 26) = 2^24 = 16777216 Region. if the Region key is 256 bytes, the metadata size is roughly 512 bytes after marshal. We need to store at least 8G (2^33) B data. Therefore, we need another way to save the Region metadata.
+Now, The default approximate size of a Region is `96M (2^26) B`. In order to support `1P (2^50) B` of logical data, metadata is needed for roughly `2^(50-26) = 2^24 = 16777216` Region. if the Region key is 256 bytes, the metadata size is roughly 512 bytes after marshal. We need to store at least `8G (2^33) B` data. Therefore, we need another way to save the Region metadata.
 
 ## Design
 Because of the stale metadata of Region can be fixed by Region heartbeat, we do not need to ensure that the metadata of the Region is up to date. That means we do not need to use etcd to ensure strong consistency. we can use another way to ensure the metadata of Regions can be able to stored and get better performance for handle heartbeat. 
