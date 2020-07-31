@@ -3,22 +3,20 @@
 The transaction implementation of TiDB is based on Google [Percolator](https://research.google/pubs/pub36726) distributed transaction protocol. In the whole process, we need a timestamp strictly maintains a linear increase to ensure the **linearizability** of the transaction. To achieve this in a distributed system, there are three mainstream ways in the industry:
 
 * True Time
-
-* Hybird Logic Clock
-
+* Hybrid Logic Clock
 * Timestamp Oracle
 
-Google Spanner uses True Time, which uses a set of atomic level of clocks hardware devices based on GPS global synchronization to achieve global time consistency. By exposing a few simple APIs externally, it can help distributed systems to get linear timestamp . However, not all companies have the financial resources of Google. Also, as a hardware solution, its high cost and lack of versatility make the use of True Time just impossible for most companies.
+Google Spanner uses True Time, which uses a set of atomic level of clocks hardware devices based on GPS global synchronization to achieve global time consistency. By exposing a few simple APIs externally, it can help distributed systems to get a linear timestamp. However, not all companies have the financial resources of Google. Also, as a hardware solution, its high cost and lack of versatility make the use of True Time just impossible for most companies.
 
-CockroachDB uses the Hybird Logic Clock solution. HLC is completely an algorithmic solution. It achieves a linear increase in timestamp by mixing physical time and logical time. Since HLC is based on NTP (Network Time Protocol), taking into account the possible physical time errors caused by synchronization and other issues, there is often a valid time boundary range in the HLC algorithm. When the physical time is incorrect, it will require us to do some logical time complementing to ensure the linear growth of HLC between different nodes, which leads to the corresponding sacrifice that  in order to achieve external consistency, the use of HLC scheme may cause high transaction latency.
+CockroachDB uses the Hybrid Logic Clock solution. HLC is completely an algorithmic solution. It achieves a linear increase in timestamp by mixing physical time and logical time. Since HLC is based on NTP (Network Time Protocol), taking into account the possible physical time errors caused by synchronization and other issues, there is often a valid time boundary range in the HLC algorithm. When the physical time is incorrect, it will require us to do some logical time complementing to ensure the linear growth of HLC between different nodes, which leads to the corresponding sacrifice that in order to achieve external consistency, the use of HLC scheme may cause high transaction latency.
 
-TiDB adopts the Timestamp Oracle solution which makes PD as a global single point unified time service. Since only a single point is involved and there is no complicated algorithm, it is relatively simple to implement. Although compared with the above two schemes, every time TiDB starts a transaction, network communication with PD will cause additional overhead, but for TiDB and PD clusters that are often under the same DC, this part of the overhead is often within the ideal except. Even for transactions involving multiple DCs, we will optimize this kind of situations through some mechanisms (for example, transactions that completely involve a local table can only require a local TSO without immediately synchronizing with the global TSO). After many considerations, we finally chose TSO as the solution for the distributed time service. The following diagram is the architecture of TiDB. You can see two main functions PD provides for TiDB are TSO and data location's metadata synchronization.
+TiDB adopts the Timestamp Oracle solution which makes PD as a global single point unified time service. Since only a single point is involved and there is no complicated algorithm, it is relatively simple to implement. Although compared with the above two schemes, every time TiDB starts a transaction, network communication with PD will cause additional overhead, but for TiDB and PD clusters that are often under the same DC, this part of the overhead is often within the ideal except. Even for transactions involving multiple DCs, we will optimize this kind of situation through some mechanisms (for example, transactions that completely involve a local table can only require a local TSO without immediately synchronizing with the global TSO). After many considerations, we finally chose TSO as the solution for the distributed time service. The following diagram is the architecture of TiDB. You can see two main functions PD provides for TiDB are TSO and data location's metadata synchronization.
 
 ![TiDB Architecture](https://github.com/pingcap/tidb/blob/master/docs/architecture.png)
 
 ## Objectives
 
-Since PD is responsible for the TSO work of entire cluster,  how to achieve low latency, high performance and good fault tolerance are several goals that we need to pay attention to when implementing. We will explain this whole thing through four parts: basic structure, calibration, allocation and the progression.
+Since PD is responsible for the TSO work of the entire cluster,  how to achieve low latency, high performance and good fault tolerance are several goals that we need to pay attention to when implementing. We will explain this whole thing through four parts: basic structure, calibration, allocation, and progression.
 
 ## Design
 
@@ -51,13 +49,13 @@ const updateTimestampGuard = time.Millisecond
 
 // Load last timestamp stored in etcd
 last, err := t.loadTimestamp()
-if err != nil {
-return err
+	if err != nil {
+	return err
 }
 
 next := time.Now()
 if typeutil.SubTimeByWallClock(next, last) < updateTimestampGuard {
-next = last.Add(updateTimestampGuard)
+	next = last.Add(updateTimestampGuard)
 }
 ```
 
@@ -70,7 +68,7 @@ if err = t.saveTimestamp(save); err != nil {
 }
 
 current := &atomicObject{
-physical: next,
+	physical: next,
 }
 t.lease = lease
 atomic.StorePointer(&t.ts, unsafe.Pointer(current))
@@ -86,25 +84,25 @@ Based on the finished calibration, we already have the timestamp data we can use
 // server/tso/tso.go
 var resp pdpb.Timestamp
 for i := 0; i < maxRetryCount; i++ {
-current := (*atomicObject)(atomic.LoadPointer(&t.ts))
+	current := (*atomicObject)(atomic.LoadPointer(&t.ts))
 	if current == nil || current.physical == typeutil.ZeroTime {
 		return pdpb.Timestamp{}, errors.New("can not get timestamp, may be not leader")
 	}
 	
-resp.Physical = current.physical.UnixNano() / int64(time.Millisecond)
+	resp.Physical = current.physical.UnixNano() / int64(time.Millisecond)
 	resp.Logical = atomic.AddInt64(&current.logical, int64(count))
 	if resp.Logical >= maxLogical {
 		time.Sleep(UpdateTimestampStep)
 		continue
 	}
 	if t.lease == nil || t.lease.IsExpired() {
-return pdpb.Timestamp{}, errors.New("alloc timestamp failed, lease expired")
+		return pdpb.Timestamp{}, errors.New("alloc timestamp failed, lease expired")
 	}
 	return resp, nil
 }
 ```
 
-When the client requests PD's TSO service, what is returned to the client is a TSO that mixes physical and logical time. The physical clock in the PD will increase with the system time, and the logical clock part will only passively increase with the TSO request atomically. Here we should notice: due to the range limit of the logic clock, if this limit is exceeded, the leader will choose to sleep for the length of `UpdateTimestampStep` (default 50 milliseconds) to wait for the time to be advanced. `UpdateTimestampStep` is the time slice interval for the PD to update the system timestamp operation, so at least wait for this period of time, the physical time in the system will definitely be advanced with the corresponding logical time will be reset to zero, and then you can continue to allocate timestamp. During the TSO calculation process, it is also necessary to check the leader's lease in real time. If the lease expires, no further TSO can be allocated to ensure that there is only one server, a.k.a. leader, in the PD cluster that can generate TSO at any time.
+When the client requests PD's TSO service, what is returned to the client is a TSO that mixes physical and logical time. The physical clock in the PD will increase with the system time, and the logical clock part will only passively increase with the TSO request atomically. Here we should notice: due to the range limit of the logic clock if this limit is exceeded, the leader will choose to sleep for the length of `UpdateTimestampStep` (default 50 milliseconds) to wait for the time to be advanced. `UpdateTimestampStep` is the time slice interval for the PD to update the system timestamp operation, so at least wait for this period of time, the physical time in the system will definitely be advanced with the corresponding logical time will be reset to zero, and then you can continue to allocate timestamp. During the TSO calculation process, it is also necessary to check the leader's lease in real time. If the lease expires, no further TSO can be allocated to ensure that there is only one server, a.k.a. leader, in the PD cluster that can generate TSO at any time.
 
 ### Progression
 
@@ -143,7 +141,7 @@ The `UpdateTimestamp` function mainly does three things. One is to update the cu
 * The timestamp stored in etcd strictly increases monotonically
 * The physical time must be less than the stored timestamp
 
-Let’s talk about the first thing `UpdateTimestamp` does: update the physical time of TSO in the current memory, while ensuring that the physical time is strictly monotonously increasing. In fact, it is simple and easy to just let the physical time of TSO elapse with the real world. The intuitive way is to update it to the current system in real time. But of course, the current system time does not strictly guarantee the constraints because it may be manually changed, backtrack after the network sync, or the PD leader newly elected has a slower time. To cover these situations, only when the system time is greater than the current (or old) TSO physical timestamp will it be updated to ensure constraints.
+Let’s talk about the first thing `UpdateTimestamp` does: update the physical time of TSO in the current memory while ensuring that the physical time is strictly monotonously increasing. In fact, it is simple and easy to just let the physical time of TSO elapse with the real world. The intuitive way is to update it to the current system in real time. But of course, the current system time does not strictly guarantee the constraints because it may be manually changed, backtrack after the network sync, or the PD leader newly elected has a slower time. To cover these situations, only when the system time is greater than the current (or old) TSO physical timestamp will it be updated to ensure constraints.
 
 ```go
 // Physical time now minus prev.physical
@@ -165,7 +163,7 @@ if prevLogical > maxLogical/2 {
 }
 ```
 
-As for the third, in the previous part, we mentioned that in order to store and directly use the timestamp in memory for TSO allocation without frequent interaction with etcd, PD will write a time window to etcd and update it timely. Notice that the constant `updateTimestampGuard` in the code has a value of one millisecond. When we find that the last value stored in etcd and the current time are close to one millisecond or less, it means that the last window time is about to or has expired. We need to slide the time window to open up a new available time space by adding the default 3s time interval and writing it into etcd.
+As for the third, in the previous part, we mentioned that in order to store and directly use the timestamp in memory for TSO allocation without frequent interaction with etcd, PD will write a time window to etcd and update it timely. Notice that the constant `updateTimestampGuard` in the code has a value of one millisecond. When we find that the last value stored in etcd and the current time are close to one millisecond or less, it means that the last window time is about to or has expired. We need to slide the time window to open up a newly available time space by adding the default 3s time interval and writing it into etcd.
 
 ```go
 // The time window needs to be updated and saved to etcd.
@@ -177,7 +175,7 @@ if typeutil.SubTimeByWallClock(t.lastSavedTime.Load().(time.Time), next) <= upda
 }
 ```
 
-As a result, we fully reviewed the design of TSO from the appointment of a PD leader with the linearizability constraint guarantee. In order to achieve good performance and ensure the transaction efficiency of TiDB, we also introduce some concepts such as time windows to improve the allocation performance.
+As a result, we fully reviewed the design of TSO from the appointment of a PD leader with the linearizability constraint guarantee. In order to achieve good performance and ensure the transaction efficiency of TiDB, we also introduce some concepts such as time windows to improve allocation performance.
 
 For more details, please see [tso.go](https://github.com/pingcap/pd/blob/master/server/tso/tso.go).
 
