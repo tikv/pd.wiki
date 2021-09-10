@@ -83,3 +83,129 @@ The basic process is actually very simple:
 - Randomly select a Region from the source store to migrate
 - Choose a suitable target Store for the Region
 - Based on the above information, generate Operator
+
+### Select the Store
+
+The main goal of `balance-region-scheduler` is to maintain datasize balance in TiKVs. If a `Region` in a `Store` takes up too much space, we need to migrate the `Region` on it to a `Store` with more free space.
+
+The task of selecting Store is completed by `BalanceSelector`, and the core logic is in the `SelectSource` function.
+
+``` Go
+    stores = filter.SelectSourceStores(stores, s.filters, opts)
+    opInfluence := s.opController.GetOpInfluence(cluster)
+    s.OpController.GetFastOpInfluence(cluster, opInfluence)
+    kind := core.NewScheduleKind(core.RegionKind, core.BySize)
+    plan := newBalancePlan(kind, cluster, opInfluence)
+
+    sort.Slice(stores, func(i, j int) bool {
+        iOp := plan.GetOpInfluence(stores[i].GetID())
+        jOp := plan.GetOpInfluence(stores[j].GetID())
+        return stores[i].RegionScore(opts.GetRegionScoreFormulaVersion(), opts.GetHighSpaceRatio(), opts.GetLowSpaceRatio(), iOp) >
+            stores[j].RegionScore(opts.GetRegionScoreFormulaVersion(), opts.GetHighSpaceRatio(), opts.GetLowSpaceRatio(), jOp)
+    })
+```
+
+The logic above is to filter the store first, select the stores that can be scheduled, and then sort by score.Next, all schedulable spaces will be searched：
+
+```GO
+    for _, plan.source = range stores {
+        for i := 0; i < balanceRegionRetryLimit; i++ {
+            schedulerCounter.WithLabelValues(s.GetName(), "total").Inc()
+            // Priority pick the region that has a pending peer.
+            // Pending region may means the disk is overload, remove the pending region firstly.
+            plan.region = cluster.RandPendingRegion(plan.SourceStoreID(), s.conf.Ranges, opt.HealthAllowPending(cluster), opt.ReplicatedRegion(cluster), opt.AllowBalanceEmptyRegion(cluster))
+            if plan.region == nil {
+                // Then pick the region that has a follower in the source store.
+                plan.region = cluster.RandFollowerRegion(plan.SourceStoreID(), s.conf.Ranges, opt.HealthRegion(cluster), opt.ReplicatedRegion(cluster), opt.AllowBalanceEmptyRegion(cluster))
+            }
+            if plan.region == nil {
+                // Then pick the region has the leader in the source store.
+                plan.region = cluster.RandLeaderRegion(plan.SourceStoreID(), s.conf.Ranges, opt.HealthRegion(cluster), opt.ReplicatedRegion(cluster), opt.AllowBalanceEmptyRegion(cluster))
+            }
+            if plan.region == nil {
+                // Finally pick learner.
+                plan.region = cluster.RandLearnerRegion(plan.SourceStoreID(), s.conf.Ranges, opt.HealthRegion(cluster), opt.ReplicatedRegion(cluster), opt.AllowBalanceEmptyRegion(cluster))
+            }
+            if plan.region == nil {
+                schedulerCounter.WithLabelValues(s.GetName(), "no-region").Inc()
+                continue
+            }
+            log.Debug("select region", zap.String("scheduler", s.GetName()), zap.Uint64("region-id", plan.region.GetID()))
+
+            // Skip hot regions.
+            if cluster.IsRegionHot(plan.region) {
+                log.Debug("region is hot", zap.String("scheduler", s.GetName()), zap.Uint64("region-id", plan.region.GetID()))
+                schedulerCounter.WithLabelValues(s.GetName(), "region-hot").Inc()
+                continue
+            }
+            // Check region whether have leader
+            if plan.region.GetLeader() == nil {
+                log.Warn("region have no leader", zap.String("scheduler", s.GetName()), zap.Uint64("region-id", plan.region.GetID()))
+                schedulerCounter.WithLabelValues(s.GetName(), "no-leader").Inc()
+                continue
+            }
+
+            if op := s.transferPeer(plan); op != nil {
+                op.Counters = append(op.Counters, schedulerCounter.WithLabelValues(s.GetName(), "new-operator"))
+                return []*operator.Operator{op}
+            }
+        }
+    }
+    ...
+```
+
+If the schedule `Operator` can be generated, then directly generate the `Operator` and return. because the search order of the solution space is from the best to the worst, so if the schedule can be generated, it must be the current best. We only do this because in some special circumstances, we can't just pick the highest score store to the lowest for scheduling, such as deploying in 3 data centers, and the number of machines deployed in each data center is not equal.
+
+## Score calculation
+
+Here we induced the score calculation in 4.0.
+
+As mentioned above, the score of a store is positively related to the space occupied. The easiest way is to add up all the Region sizes in a Store as a score, so that the Region can always be scheduled to on the store with a low space occupation.
+
+This simple method is indeed effective under ideal circumstances, but there is a problem: low space occupation does not mean high remaining space. For example, I have two hard disks of 1G and 1T, and a 1G hard disk stores 800M of Regio n data. A 1T hard disk stores 1G of data. According to the scheduling algorithm mentioned above, a part of the 1T hard disk region will be scheduled to a 1G hard disk, which is obviously unreasonable. The essence of the problem is that the above algorithm does not consider the issue of hard disk capacity.
+
+The score calculation of PD at the beginning is actually relatively simple (same as above), and then gradually develop the algorithms that appear based on practical experience.
+
+Regarding algorithm problems, it is difficult to understand and boring to simply look at the code. I will explain the algorithm first. The specific implementation code will be very simple after understanding the algorithm. You can see it yourself.
+
+Score calculation formula:
+
+```bash
+y = x                                    (high space available)
+y = x + MaxScore - Capacity - OtherSize  (low space available)
+y = kx + b
+```
+
+It can be seen that the formula is actually a three-segment curve. the method of calculating the score is different in different situations. Here, `y` represents the score, `x` represents the storage space of the Region, `MaxScore` is a huge constant value, and `Capacity` is the hard disk capacity of the Store.
+
+When the remaining hard disk space is sufficient, the space occupied by the Region is a fraction. Because there is no need to consider the issue of insufficient remaining space at this time, if the data storage is already balanced at this time, even if the remaining space is different, considering the balance of the access load, no scheduling is the best choice.
+
+When the remaining hard disk space is insufficient, the score is a function of Region occupancy and hard disk capacity (Capacity), and is negatively related to the hard disk capacity. The smaller the capacity, the larger the score. Since MaxScore is a large enough constant, when the hard disk capacity is insufficient, the calculated score will be large enough, so there is a higher priority to migrate to other hard disks.
+
+In the above two cases, the two points with sufficient and insufficient remaining space are respectively defined. In order to smoothly calculate the score between the two points, we calculate the linear function of y=kx + b based on the coordinates of the two points.
+
+In order to make it easier for everyone to understand, the following figure gives an intuitive display.
+
+![image](https://user-images.githubusercontent.com/6428910/132901671-fa5e51b3-7096-431b-87e2-5328cb80f93e.png)
+
+
+I believe that it will be easier for everyone to go to the specific implementation code.
+
+## Generate Operator
+
+With some of the above information, you can know how to schedule, so the scheduler will generate an `Operator`, and an `Operator` includes one or more `OperatorSteps`. The specific logic is implemented by the `CreateMovePeerOperator` function called by `transferPeer`.
+
+If you understand `Operator` as a scheduling task, `OperatorStep` can be understood as a step in the task. For example, an Operator that migrates a Region can consist of one `AddPeer` and one `RemovePeer`.
+
+Take a look at the specific implementation code:
+
+```Go
+// CreateMovePeerOperator creates an operator that replaces an old peer with a new peer.
+func CreateMovePeerOperator(desc string, cluster opt.Cluster, region *core.RegionInfo, kind OpKind, oldStore uint64, peer *metapb.Peer) (*Operator, error) {
+    return NewBuilder(desc, cluster, region).
+        RemovePeer(oldStore).
+        AddPeer(peer).
+        Build(kind)
+}
+```
+
