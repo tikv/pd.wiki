@@ -3,6 +3,7 @@
 * [[PD FAQ | PD FAQ]]
 * [[Contributors' Guide|Contributors' Guide]]
 * [[Implementation Details|Implementation Details]]
+** [[Scheduling Introdction|Balance Scheduling]]
 ** [[Balance Scheduling|Balance Scheduling]]
 ** [[Hotspot Scheduling|Hotspot Scheduling]]
 ** [[Metadata Management|Metadata Management]]
