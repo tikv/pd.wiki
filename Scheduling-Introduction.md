@@ -1,4 +1,4 @@
-# Scheduling
+# Scheduling Introduction
 
 > Introduction to scheduling mechanism
 
