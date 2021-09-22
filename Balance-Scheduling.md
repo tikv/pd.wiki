@@ -210,6 +210,7 @@ b: 1e7
 The scoreV2 consider the heterogeneous scene, such as capacity or compression ratio（R/U). And the less available size has, the faster score go up, So the will avoid to one store uses up disk size according to server can not server.
 
 In order to make it easier for everyone to understand, the following figure gives an intuitive display:
+![capacity](./images/score_with_capacity.jpg)
 
 ## Generate Operator
 
