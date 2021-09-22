@@ -212,6 +212,12 @@ The scoreV2 consider the heterogeneous scene, such as capacity or compression ra
 In order to make it easier for everyone to understand, the following figure gives an intuitive display:
 ![capacity](./images/score_with_capacity.jpg)
 
+As the figure above shows,  score is similar when there are has few available size even though they  have different capacity.
+![capacity](./images/store_with_compression_ratio.jpg)
+
+As the figure above shows,  score is similar when there are has few available size even though their 
+compression ratio is different 
+
 ## Generate Operator
 
 With some of the above information, you can know how to schedule, so the scheduler will generate an `Operator`, and an `Operator` includes one or more `OperatorSteps`. The specific logic is implemented by the `CreateMovePeerOperator` function called by `transferPeer`.
