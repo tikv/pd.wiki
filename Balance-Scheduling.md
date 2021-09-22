@@ -191,6 +191,27 @@ In order to make it easier for everyone to understand, the following figure give
 
 I believe that it will be easier for everyone to go to the specific implementation code.
 
+
+###  Score calculation V2
+We publish score calculation V2 in 5.0, the main reason is that the  score is discontinuous in different scene，it will be very sensitive when the store's available disk space is critical value. 
+
+The score calculation v2 is such as: 
+$$
+y=(1+256* \frac{log(C)-log(A-F+1)}{C-A+F-1})*R (A<F) \\
+y=(1+256*\frac{log(C)}{C})*R+b*\frac{F-A}{F} (A \ge F)\\
+$$
+C: the disk size(gb)
+A： the disk available size(gb) 
+F:  C* low_space_ratio, the default low_space_ratio is 0.8(gb)
+R: the total region size (mb)
+b: 1e7 
+
+The scoreV2 consider the heterogeneous scene, such as capacity or compression ratio（R/U). And the less available size has, the faster score go up, So the will avoid to one store uses up disk size according to server can not server. 
+
+In order to make it easier for everyone to understand, the following figure gives an intuitive display:
+
+
+
 ## Generate Operator
 
 With some of the above information, you can know how to schedule, so the scheduler will generate an `Operator`, and an `Operator` includes one or more `OperatorSteps`. The specific logic is implemented by the `CreateMovePeerOperator` function called by `transferPeer`.
