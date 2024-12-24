@@ -207,20 +207,20 @@ F: C\* low_space_ratio, the default low_space_ratio is 0.8(gb)
 R: the total region size (mb)
 b: 1e7
 
-The scoreV2 consider the heterogeneous scene, such as capacity or compression ratio（R/U). And the less available size has, the faster score go up, So the will avoid to one store uses up disk size according to server can not server.
+The scoreV2 considers the heterogeneous scene, such as capacity or compression ratio（R/U). And the less available size, the faster the score goes up, So it will avoid one store using up disk size according to the server can not server.
 
 In order to make it easier for everyone to understand, the following figure gives an intuitive display:
-![capacity](./images/score_with_capacity.jpg)
+![Capacity](./images/score_with_capacity.jpg)
 
-As the figure above shows,  score is similar when there are has few available size even though they  have different capacity.
+As the figure above shows, the score is similar when there are few available sizes even though they  have different capacities.
 ![capacity](./images/store_with_compression_ratio.jpg)
 
-As the figure above shows,  score is similar when there are has few available size even though their 
+As the figure above shows, the score is similar when there are few available sizes even though their 
 compression ratio is different 
 
 ## Generate Operator
 
-With some of the above information, you can know how to schedule, so the scheduler will generate an `Operator`, and an `Operator` includes one or more `OperatorSteps`. The specific logic is implemented by the `CreateMovePeerOperator` function called by `transferPeer`.
+With some of the above information, you can know how to schedule so that the scheduler will generate an `Operator`, and an `Operator` includes one or more `OperatorSteps`. The specific logic is implemented by the `CreateMovePeerOperator` function called by `transferPeer`.
 
 If you understand `Operator` as a scheduling task, `OperatorStep` can be understood as a step in the task. For example, an Operator that migrates a Region can consist of one `AddPeer` and one `RemovePeer`.
 
