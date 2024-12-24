@@ -196,7 +196,7 @@ We publish score calculation V2 in 5.0, the main reason is that the score is dis
 
 **The score calculation v2 is such as**
 
-$$y=(1+256* \frac{log(C)-log(A-F+1)}{C-A+F-1})*R (A<F)$$
+$$y=(1+256* \frac{log(C)-log(A-F+1)}{C-A+F-1})*R (A < F)$$
 
 $$y=(1+256*\frac{log(C)}{C})R+b\frac{F-A}{F} (A >= F)$$
 
