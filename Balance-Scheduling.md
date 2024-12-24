@@ -192,14 +192,13 @@ I believe that it will be easier for everyone to go to the specific implementati
 
 ### Score calculation V2
 
-We publish score calculation V2 in 5.0, the main reason is that the score is discontinuous in different scene，it will be very sensitive when the store's available disk space is critical value.
+We publish score calculation V2 in 5.0, the main reason is that the score is discontinuous in different scenes, and it will be very sensitive when the store's available disk space is critical value.
 
-The score calculation v2 is such as:
+**The score calculation v2 is such as**
 
-$$
-y=(1+256* \frac{log(C)-log(A-F+1)}{C-A+F-1})*R (A<F) \\
-y=(1+256*\frac{log(C)}{C})*R+b*\frac{F-A}{F} (A \ge F)\\
-$$
+$$y=(1+256* \frac{log(C)-log(A-F+1)}{C-A+F-1})*R (A<F)$$
+
+$$y=(1+256*\frac{log(C)}{C})R+b\frac{F-A}{F} (A >= F)$$
 
 C: the disk size(gb)
 A： the disk available size(gb)
